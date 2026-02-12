@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body {
+        background: #e0e0e0;
+        color: #333;
+        font-family: "Courier New", Courier, monospace;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        margin: 0;
+      }
+      .sidebar {
+        position: fixed;
+        left: 20px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        background: white;
+        padding: 25px;
+        border-radius: 10px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        width: 250px;
+        z-index: 10;
+      }
+      textarea {
+        background: #f9f9f9;
+        border: 1px solid #ddd;
+        padding: 10px;
+        border-radius: 5px;
+        height: 80px;
+        resize: none;
+        font-size: 14px;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .btn {
+        padding: 12px;
+        border-radius: 5px;
+        border: none;
+        cursor: pointer;
+        font-weight: bold;
+        transition: 0.2s;
+        width: 100%;
+      }
+      .upload-btn {
+        background: #333;
+        color: white;
+      }
+      .dl-btn {
+        background: #ff4757;
+        color: white;
+      }
+      .dl-btn:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+      canvas {
+        max-height: 90vh;
+        max-width: 90vw;
+        filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.15));
+      }
+      #status {
+        font-size: 12px;
+        color: #ff4757;
+        font-weight: bold;
+        text-align: center;
+        min-height: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sidebar">
+      <label><b>Caption (Bottom)</b></label>
+      <textarea id="title-input">
+BEFORE TESLA. BEFORE SPACEX. ELON WAS A CODER.</textarea
+      >
+
+      <input
+        type="file"
+        id="video-upload"
+        accept="video/*"
+        style="display: none"
+      />
+      <button
+        class="btn upload-btn"
+        onclick="document.getElementById('video-upload').click()"
+      >
+        📁 LOAD VIDEO
+      </button>
+      <button class="btn dl-btn" id="save-btn">💾 EXPORT FULL VIDEO</button>
+      <div id="status"></div>
+    </div>
+
+    <canvas id="canvas-renderer"></canvas>
+
+    <script>
+      const canvas = document.getElementById("canvas-renderer");
+      const ctx = canvas.getContext("2d");
+      const video = document.createElement("video");
+      const titleInput = document.getElementById("title-input");
+      const saveBtn = document.getElementById("save-btn");
+      const status = document.getElementById("status");
+
+      canvas.width = 1080;
+      canvas.height = 1920;
+
+      function wrapText(context, text, x, y, maxWidth, lineHeight) {
+        const words = text.split(" ");
+        let line = "";
+        for (let n = 0; n < words.length; n++) {
+          let testLine = line + words[n] + " ";
+          if (context.measureText(testLine).width > maxWidth && n > 0) {
+            context.fillText(line, x, y);
+            line = words[n] + " ";
+            y += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        context.fillText(line, x, y);
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Main White Card
+        const cardX = 100,
+          cardY = 250,
+          cardW = 880,
+          cardH = 1100;
+        ctx.fillStyle = "white";
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+
+        // --- NEW TEXT POSITION (TOP) ---
+        ctx.fillStyle = "#111";
+        ctx.font = "bold 50px Courier New";
+        ctx.textAlign = "center";
+
+        // We move the text Y coordinate to cardY + 150
+        wrapText(
+          ctx,
+          titleInput.value.toUpperCase(),
+          cardX + cardW / 2,
+          cardY + 150,
+          750,
+          65,
+        );
+
+        // --- NEW VIDEO POSITION (BELOW TEXT) ---
+        if (video.readyState >= 2) {
+          const innerMargin = 50;
+          const photoW = cardW - innerMargin * 2;
+          const photoH = 750;
+          const photoX = cardX + innerMargin;
+          // We push the video down by adding 250px to the starting Y
+          const photoY = cardY + 280;
+
+          ctx.fillStyle = "black";
+          ctx.fillRect(photoX, photoY, photoW, photoH);
+
+          const vAspect = video.videoWidth / video.videoHeight;
+          const slotAspect = photoW / photoH;
+          let drawW, drawH, dx, dy;
+
+          if (vAspect > slotAspect) {
+            drawH = photoH;
+            drawW = photoH * vAspect;
+            dx = photoX - (drawW - photoW) / 2;
+            dy = photoY;
+          } else {
+            drawW = photoW;
+            drawH = photoW / vAspect;
+            dx = photoX;
+            dy = photoY - (drawH - photoH) / 2;
+          }
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(photoX, photoY, photoW, photoH);
+          ctx.clip();
+          ctx.drawImage(video, dx, dy, drawW, drawH);
+          ctx.restore();
+        }
+
+        requestAnimationFrame(draw);
+      }
+
+      document.getElementById("video-upload").onchange = (e) => {
+        const file = e.target.files[0];
+        video.src = URL.createObjectURL(file);
+        video.muted = false;
+        video.loop = false; // Turn off loop for clean recording
+        video.play();
+        draw();
+        status.innerText = "Video Ready";
+      };
+
+      saveBtn.onclick = async () => {
+        if (!video.src) return alert("Please upload a video first!");
+
+        // Reset video to start for full recording
+        video.currentTime = 0;
+        video.play();
+        saveBtn.disabled = true;
+        status.innerText = "RECORDING FULL DURATION...";
+
+        const stream = canvas.captureStream(30);
+        const audioCtx = new AudioContext();
+        const source = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        source.connect(dest);
+        source.connect(audioCtx.destination);
+
+        const combined = new MediaStream([
+          ...stream.getVideoTracks(),
+          ...dest.stream.getAudioTracks(),
+        ]);
+        const recorder = new MediaRecorder(combined, {
+          mimeType: "video/webm;codecs=vp9,opus",
+        });
+        const chunks = [];
+
+        recorder.ondataavailable = (e) => chunks.push(e.data);
+
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "video/webm" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "full-length-polaroid.webm";
+          a.click();
+          status.innerText = "EXPORT COMPLETE!";
+          saveBtn.disabled = false;
+          video.loop = true; // Turn looping back on for preview
+          video.play();
+        };
+
+        recorder.start();
+
+        // The Magic Fix: Wait for the video to actually end
+        video.onended = () => {
+          recorder.stop();
+        };
+      };
+    </script>
+  </body>
+</html>
